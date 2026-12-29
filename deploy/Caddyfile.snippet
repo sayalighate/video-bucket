@@ -1,10 +1,9 @@
-# Add inside the `v1nay.duckdns.org { ... }` block of /etc/caddy/Caddyfile, ABOVE the final `handle { ... }`.
-# Then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
-handle /bucket {
-	redir * /bucket/ permanent
-}
-handle_path /bucket/* {
-	reverse_proxy 127.0.0.1:8095 {
-		flush_interval -1
+# Mounts the app at https://v1nay.duckdns.org/video-bucket/ (inside the v1nay.duckdns.org block, above the catch-all handle).
+	handle /video-bucket {
+		redir * /video-bucket/ permanent
 	}
-}
+	handle_path /video-bucket/* {
+		reverse_proxy 127.0.0.1:8095 {
+			flush_interval -1
+		}
+	}

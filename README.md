@@ -64,4 +64,4 @@ CI runs the same checks on every push. `scripts/remote-test.ps1` builds and test
 
 ## Deploy
 
-See `deploy/`: a systemd user unit, a Caddy snippet that mounts the app at `/bucket/`, and an example env file.
+See `deploy/`: a systemd user unit, a Caddy snippet that mounts the app at `/video-bucket/`, `install-caddy.sh` to apply it safely (backup, validate, reload, roll back on failure), and an example env file.
