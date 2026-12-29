@@ -31,11 +31,26 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: cargo test --all-targets
 
+  # Built inside Ubuntu 20.04 so the binary runs on the 20.04 server (older glibc and libssl).
   build-release:
     runs-on: ubuntu-latest
     needs: [lint, test]
+    container: ubuntu:20.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
     steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y curl ca-certificates build-essential pkg-config libssl-dev git
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release
+      - name: Build
+        run: |
+          . "$HOME/.cargo/env"
+          cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-bucket-linux-x86_64
+          path: target/release/video-bucket
+          if-no-files-found: error
