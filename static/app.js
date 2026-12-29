@@ -63,7 +63,7 @@ async function loadVideos() {
     const card = el("div", { className: "card", tabIndex: 0 }, thumb,
       el("div", { className: "meta" },
         el("div", { className: "t", textContent: v.title, title: v.title }),
-        el("div", { className: "s", textContent: `${fmtDate(v.created_at)} · ${fmtBytes(v.size_bytes)}` })));
+        el("div", { className: "s", textContent: `${fmtDate(v.created_at)} Â· ${fmtBytes(v.size_bytes)}` })));
     card.onclick = () => openPlayer(v.id);
     card.onkeydown = (e) => { if (e.key === "Enter") openPlayer(v.id); };
     grid.append(card);
@@ -169,7 +169,7 @@ async function refreshStorage() {
     const fill = $("space-fill");
     fill.style.width = usedPct.toFixed(1) + "%";
     fill.className = s.level === "ok" ? "" : s.level;
-    $("space-text").textContent = `${fmtBytes(s.free)} free of ${fmtBytes(s.total)} · videos use ${fmtBytes(s.used_by_videos)}`;
+    $("space-text").textContent = `${fmtBytes(s.free)} free of ${fmtBytes(s.total)} Â· videos use ${fmtBytes(s.used_by_videos)}`;
     const w = $("space-warning");
     w.textContent = s.message || "";
     w.className = "banner" + (s.level === "critical" ? " critical" : "") + (s.message ? "" : " hidden");
@@ -183,8 +183,8 @@ document.querySelectorAll(".tab").forEach((t) => {
     uploadKind = t.dataset.kind;
     $("upload-url").placeholder = {
       url: "https://example.com/video.mp4",
-      gdrive: "https://drive.google.com/file/d/…/view (anyone with the link)",
-      torrent: "magnet:?xt=urn:btih:… or https://…/file.torrent",
+      gdrive: "https://drive.google.com/file/d/â€¦/view (anyone with the link)",
+      torrent: "magnet:?xt=urn:btih:â€¦ or https://â€¦/file.torrent",
     }[uploadKind];
   };
 });
