@@ -37,7 +37,14 @@ pub fn build_state(cfg: Config) -> Result<AppState> {
         .connect_timeout(Duration::from_secs(15))
         .build()?;
     let auth = Auth::new(cfg.admin_hash.clone(), Duration::from_secs(cfg.session_ttl_secs));
-    Ok(Arc::new(Inner { cfg, store, jobs: Jobs::default(), auth, http, slot: Semaphore::new(1) }))
+    Ok(Arc::new(Inner {
+        cfg,
+        store,
+        jobs: Jobs::default(),
+        auth,
+        http,
+        slot: Semaphore::new(1),
+    }))
 }
 
 #[derive(Clone, Debug)]
@@ -107,7 +114,10 @@ async fn run(state: &AppState, job_id: &str, src: Source, title: Option<String>)
         }
     };
 
-    let file_name = input.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let file_name = input
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let title = title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())

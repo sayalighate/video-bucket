@@ -27,14 +27,21 @@ pub struct SpaceError {
 }
 
 pub fn disk_info(path: &Path) -> io::Result<DiskInfo> {
-    Ok(DiskInfo { total: fs4::total_space(path)?, free: fs4::available_space(path)? })
+    Ok(DiskInfo {
+        total: fs4::total_space(path)?,
+        free: fs4::available_space(path)?,
+    })
 }
 
 pub fn assess(d: &DiskInfo, warn_percent: f64, reserve: u64) -> Level {
     if d.free < reserve {
         return Level::Critical;
     }
-    let pct = if d.total == 0 { 0.0 } else { d.free as f64 / d.total as f64 * 100.0 };
+    let pct = if d.total == 0 {
+        0.0
+    } else {
+        d.free as f64 / d.total as f64 * 100.0
+    };
     if pct < warn_percent {
         Level::Low
     } else {
@@ -79,7 +86,10 @@ mod tests {
 
     #[test]
     fn levels() {
-        let d = |free| DiskInfo { total: 100 * GB, free };
+        let d = |free| DiskInfo {
+            total: 100 * GB,
+            free,
+        };
         assert_eq!(assess(&d(50 * GB), 10.0, 2 * GB), Level::Ok);
         assert_eq!(assess(&d(9 * GB), 10.0, 2 * GB), Level::Low);
         assert_eq!(assess(&d(GB), 10.0, 2 * GB), Level::Critical);
@@ -90,7 +100,13 @@ mod tests {
     fn upload_fit() {
         assert!(check_upload(10 * GB, Some(3 * GB), 2 * GB).is_ok()); // needs 8
         let e = check_upload(7 * GB, Some(3 * GB), 2 * GB).unwrap_err();
-        assert_eq!(e, SpaceError { needed: 8 * GB, free: 7 * GB });
+        assert_eq!(
+            e,
+            SpaceError {
+                needed: 8 * GB,
+                free: 7 * GB
+            }
+        );
         assert!(check_upload(3 * GB, None, 2 * GB).is_ok());
         assert!(check_upload(GB, None, 2 * GB).is_err());
         assert!(check_upload(u64::MAX, Some(u64::MAX), 1).is_ok());

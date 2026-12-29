@@ -21,14 +21,21 @@ pub fn gdrive_file_id(link: &str) -> Option<String> {
     if host != "drive.google.com" && host != "docs.google.com" && host != "drive.usercontent.google.com" {
         return None;
     }
-    let valid = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let valid = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
     let segs: Vec<&str> = u.path_segments()?.collect();
     if let Some(i) = segs.iter().position(|s| *s == "d") {
         if let Some(id) = segs.get(i + 1).filter(|s| valid(s)) {
             return Some(id.to_string());
         }
     }
-    u.query_pairs().find(|(k, _)| k == "id").map(|(_, v)| v.into_owned()).filter(|v| valid(v))
+    u.query_pairs()
+        .find(|(k, _)| k == "id")
+        .map(|(_, v)| v.into_owned())
+        .filter(|v| valid(v))
 }
 
 pub fn gdrive_direct_url(id: &str) -> String {
@@ -43,7 +50,13 @@ pub fn is_magnet(s: &str) -> bool {
 pub fn sanitize_filename(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '.' | '-' | '_' | '(' | ')') { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, ' ' | '.' | '-' | '_' | '(' | ')') {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let cleaned = cleaned.trim().trim_start_matches('.').to_string();
     let cleaned: String = cleaned.chars().take(120).collect();
@@ -96,7 +109,10 @@ fn percent_decode(s: &str) -> String {
 }
 
 pub fn title_from_filename(name: &str) -> String {
-    let stem = Path::new(name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = Path::new(name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let t = stem.replace(['_', '.'], " ");
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     if t.is_empty() {
@@ -117,17 +133,28 @@ pub async fn download(
     reserve: u64,
     progress: impl Fn(u64, Option<u64>),
 ) -> Result<PathBuf> {
-    let resp = client.get(url.clone()).send().await.context("could not connect")?;
+    let resp = client
+        .get(url.clone())
+        .send()
+        .await
+        .context("could not connect")?;
     let status = resp.status();
     if !status.is_success() {
         bail!("server answered {status}");
     }
     let headers = resp.headers();
-    let ctype = headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+    let ctype = headers
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     if ctype.starts_with("text/html") {
         bail!("link returned a web page, not a video (is it public and a direct file link?)");
     }
-    let cd = headers.get("content-disposition").and_then(|v| v.to_str().ok()).map(str::to_owned);
+    let cd = headers
+        .get("content-disposition")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let total = resp.content_length();
     let free = storage::disk_info(dir).context("cannot read disk space")?.free;
     storage::check_upload(free, total, reserve)?;
@@ -147,7 +174,10 @@ pub async fn download(
             next_check += RECHECK_EVERY;
             let free = storage::disk_info(dir)?.free;
             if free < reserve {
-                bail!("disk is nearly full ({} free), download stopped", storage::fmt_bytes(free));
+                bail!(
+                    "disk is nearly full ({} free), download stopped",
+                    storage::fmt_bytes(free)
+                );
             }
         }
     }
@@ -175,10 +205,19 @@ mod tests {
     #[test]
     fn gdrive_ids() {
         let id = Some("1AbC_d-EfG".to_string());
-        assert_eq!(gdrive_file_id("https://drive.google.com/file/d/1AbC_d-EfG/view?usp=sharing"), id);
+        assert_eq!(
+            gdrive_file_id("https://drive.google.com/file/d/1AbC_d-EfG/view?usp=sharing"),
+            id
+        );
         assert_eq!(gdrive_file_id("https://drive.google.com/open?id=1AbC_d-EfG"), id);
-        assert_eq!(gdrive_file_id("https://drive.google.com/uc?export=download&id=1AbC_d-EfG"), id);
-        assert_eq!(gdrive_file_id("https://drive.google.com/u/0/file/d/1AbC_d-EfG/preview"), id);
+        assert_eq!(
+            gdrive_file_id("https://drive.google.com/uc?export=download&id=1AbC_d-EfG"),
+            id
+        );
+        assert_eq!(
+            gdrive_file_id("https://drive.google.com/u/0/file/d/1AbC_d-EfG/preview"),
+            id
+        );
         assert_eq!(gdrive_file_id("https://evil.com/file/d/1AbC_d-EfG/view"), None);
         assert_eq!(gdrive_file_id("https://drive.google.com/drive/folders/"), None);
         assert_eq!(gdrive_file_id("https://drive.google.com/open?id=a%26b"), None);
@@ -212,14 +251,26 @@ mod tests {
     fn filename_from_headers_and_url() {
         let u = Url::parse("https://a.com/path/some%20clip.mp4?x=1").unwrap();
         assert_eq!(filename_from(None, &u), "some clip.mp4");
-        assert_eq!(filename_from(Some("attachment; filename=\"a b.mkv\""), &u), "a b.mkv");
-        assert_eq!(filename_from(Some("attachment; filename*=UTF-8''na%20me.mp4"), &u), "na me.mp4");
-        assert_eq!(filename_from(None, &Url::parse("https://a.com/").unwrap()), "video");
+        assert_eq!(
+            filename_from(Some("attachment; filename=\"a b.mkv\""), &u),
+            "a b.mkv"
+        );
+        assert_eq!(
+            filename_from(Some("attachment; filename*=UTF-8''na%20me.mp4"), &u),
+            "na me.mp4"
+        );
+        assert_eq!(
+            filename_from(None, &Url::parse("https://a.com/").unwrap()),
+            "video"
+        );
     }
 
     #[test]
     fn titles() {
-        assert_eq!(title_from_filename("My_Cool.Movie.2020.mp4"), "My Cool Movie 2020");
+        assert_eq!(
+            title_from_filename("My_Cool.Movie.2020.mp4"),
+            "My Cool Movie 2020"
+        );
         assert_eq!(title_from_filename(""), "Untitled");
     }
 
@@ -230,4 +281,3 @@ mod tests {
         assert_eq!(percent_decode("%41"), "A");
     }
 }
-

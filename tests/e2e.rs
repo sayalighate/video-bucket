@@ -7,12 +7,21 @@ use std::time::Duration;
 use video_bucket::{app, auth, config::Config, rpc};
 
 fn have_ffmpeg() -> bool {
-    Command::new("ffmpeg").arg("-version").output().is_ok() && Command::new("ffprobe").arg("-version").output().is_ok()
+    Command::new("ffmpeg").arg("-version").output().is_ok()
+        && Command::new("ffprobe").arg("-version").output().is_ok()
 }
 
 fn make_video(path: &std::path::Path, vcodec: &str) {
     let ok = Command::new("ffmpeg")
-        .args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=3"])
+        .args([
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=320x240:rate=25:duration=3",
+        ])
         .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=3"])
         .args(["-c:v", vcodec, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"])
         .arg(path)
@@ -66,7 +75,10 @@ async fn run_upload(vcodec: &str, expect_renditions: &[&str]) {
         json!({"url": format!("http://{addr}/clip.mp4"), "title": "Demo"}),
     )
     .await;
-    let job_id = r["result"]["job_id"].as_str().unwrap_or_else(|| panic!("upload failed: {r}")).to_string();
+    let job_id = r["result"]["job_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("upload failed: {r}"))
+        .to_string();
 
     let mut video_id = None;
     for _ in 0..240 {
@@ -127,7 +139,10 @@ async fn other_codecs_are_encoded_to_a_ladder() {
 #[tokio::test(flavor = "multi_thread")]
 async fn non_video_download_fails_cleanly() {
     let work = tempfile::tempdir().unwrap();
-    let origin = Router::new().route("/page", get(|| async { ([("content-type", "text/html")], "<html>sign in</html>") }));
+    let origin = Router::new().route(
+        "/page",
+        get(|| async { ([("content-type", "text/html")], "<html>sign in</html>") }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, origin).await.unwrap() });
@@ -146,7 +161,13 @@ async fn non_video_download_fails_cleanly() {
         .as_str()
         .unwrap()
         .to_string();
-    let r = call(&state, Some(&token), "upload.from_url", json!({"url": format!("http://{addr}/page")})).await;
+    let r = call(
+        &state,
+        Some(&token),
+        "upload.from_url",
+        json!({"url": format!("http://{addr}/page")}),
+    )
+    .await;
     let id = r["result"]["job_id"].as_str().unwrap().to_string();
     for _ in 0..100 {
         let j = call(&state, Some(&token), "jobs.get", json!({"id": id})).await["result"].clone();

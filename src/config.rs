@@ -43,7 +43,10 @@ impl Config {
         };
         let num = |key: &str, default: f64| -> Result<f64> {
             match get(key) {
-                Some(v) => v.trim().parse::<f64>().map_err(|_| anyhow::anyhow!("{key} must be a number")),
+                Some(v) => v
+                    .trim()
+                    .parse::<f64>()
+                    .map_err(|_| anyhow::anyhow!("{key} must be a number")),
                 None => Ok(default),
             }
         };
@@ -85,7 +88,10 @@ mod tests {
     use std::collections::HashMap;
 
     fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let m: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let m: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         move |k| m.get(k).cloned()
     }
 

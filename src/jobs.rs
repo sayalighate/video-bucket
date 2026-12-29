@@ -114,7 +114,10 @@ mod tests {
         assert_eq!(job.progress, 1.0);
         j.finish(&id, "abc".into());
         let job = j.get(&id).unwrap();
-        assert_eq!((job.state, job.video_id.as_deref()), (JobState::Done, Some("abc")));
+        assert_eq!(
+            (job.state, job.video_id.as_deref()),
+            (JobState::Done, Some("abc"))
+        );
     }
 
     #[test]
@@ -123,7 +126,10 @@ mod tests {
         let id = j.create("url", "s");
         j.fail(&id, "boom".into());
         let job = j.get(&id).unwrap();
-        assert_eq!((job.state, job.message.as_deref()), (JobState::Failed, Some("boom")));
+        assert_eq!(
+            (job.state, job.message.as_deref()),
+            (JobState::Failed, Some("boom"))
+        );
         assert!(j.get("missing").is_none());
     }
 

@@ -23,7 +23,10 @@ pub struct RpcError {
 }
 
 fn err(code: i64, message: impl Into<String>) -> RpcError {
-    RpcError { code, message: message.into() }
+    RpcError {
+        code,
+        message: message.into(),
+    }
 }
 
 type RpcResult = Result<Value, RpcError>;
@@ -87,7 +90,11 @@ async fn dispatch(state: &AppState, token: Option<&str>, method: &str, p: Value)
         "videos.list" => Ok(json!(state.store.list())),
         "videos.get" => {
             let a: IdParam = params(&p)?;
-            state.store.get(&a.id).map(|v| json!(v)).ok_or_else(|| err(NOT_FOUND, "video not found"))
+            state
+                .store
+                .get(&a.id)
+                .map(|v| json!(v))
+                .ok_or_else(|| err(NOT_FOUND, "video not found"))
         }
         "videos.delete" => {
             let a: IdParam = params(&p)?;
@@ -123,7 +130,11 @@ async fn dispatch(state: &AppState, token: Option<&str>, method: &str, p: Value)
         "jobs.list" => Ok(json!(state.jobs.list())),
         "jobs.get" => {
             let a: IdParam = params(&p)?;
-            state.jobs.get(&a.id).map(|j| json!(j)).ok_or_else(|| err(NOT_FOUND, "job not found"))
+            state
+                .jobs
+                .get(&a.id)
+                .map(|j| json!(j))
+                .ok_or_else(|| err(NOT_FOUND, "job not found"))
         }
         _ => Err(err(METHOD_NOT_FOUND, "unknown method")),
     }
@@ -161,7 +172,11 @@ fn storage_status(state: &AppState) -> RpcResult {
     let cfg = &state.cfg;
     let d = storage::disk_info(&cfg.data_dir).map_err(|e| err(INTERNAL, format!("cannot read disk: {e}")))?;
     let level = storage::assess(&d, cfg.warn_percent, cfg.reserve_bytes);
-    let pct = if d.total == 0 { 0.0 } else { d.free as f64 / d.total as f64 * 100.0 };
+    let pct = if d.total == 0 {
+        0.0
+    } else {
+        d.free as f64 / d.total as f64 * 100.0
+    };
     let message = match level {
         storage::Level::Ok => None,
         storage::Level::Low => Some(format!(
@@ -248,7 +263,10 @@ pub(crate) mod tests {
         let (s, _d) = test_state("0");
         assert_eq!(handle(&s, None, b"{oops").await["error"]["code"], PARSE_ERROR);
         assert_eq!(handle(&s, None, b"[1]").await["error"]["code"], INVALID_REQUEST);
-        assert_eq!(handle(&s, None, br#"{"jsonrpc":"1.0","method":"x"}"#).await["error"]["code"], INVALID_REQUEST);
+        assert_eq!(
+            handle(&s, None, br#"{"jsonrpc":"1.0","method":"x"}"#).await["error"]["code"],
+            INVALID_REQUEST
+        );
         assert_eq!(code(&call(&s, None, "nope", json!({})).await), METHOD_NOT_FOUND);
         let ok = call(&s, None, "videos.list", Value::Null).await;
         assert_eq!(ok["jsonrpc"], "2.0");
@@ -258,9 +276,18 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn public_methods_need_no_token() {
         let (s, _d) = test_state("0");
-        assert_eq!(call(&s, None, "videos.list", json!({})).await["result"], json!([]));
-        assert_eq!(call(&s, None, "auth.check", json!({})).await["result"]["admin"], false);
-        assert_eq!(code(&call(&s, None, "videos.get", json!({"id":"aaaaaaaaaaaaaaaa"})).await), NOT_FOUND);
+        assert_eq!(
+            call(&s, None, "videos.list", json!({})).await["result"],
+            json!([])
+        );
+        assert_eq!(
+            call(&s, None, "auth.check", json!({})).await["result"]["admin"],
+            false
+        );
+        assert_eq!(
+            code(&call(&s, None, "videos.get", json!({"id":"aaaaaaaaaaaaaaaa"})).await),
+            NOT_FOUND
+        );
     }
 
     #[tokio::test]
@@ -268,7 +295,11 @@ pub(crate) mod tests {
         let (s, _d) = test_state("0");
         for m in PROTECTED {
             assert_eq!(code(&call(&s, None, m, json!({})).await), UNAUTHORIZED, "{m}");
-            assert_eq!(code(&call(&s, Some("bogus"), m, json!({})).await), UNAUTHORIZED, "{m}");
+            assert_eq!(
+                code(&call(&s, Some("bogus"), m, json!({})).await),
+                UNAUTHORIZED,
+                "{m}"
+            );
         }
     }
 
@@ -277,11 +308,20 @@ pub(crate) mod tests {
         let (s, _d) = test_state("0");
         let bad = call(&s, None, "auth.login", json!({"password":"nope"})).await;
         assert_eq!(code(&bad), UNAUTHORIZED);
-        assert_eq!(code(&call(&s, None, "auth.login", json!({})).await), INVALID_PARAMS);
+        assert_eq!(
+            code(&call(&s, None, "auth.login", json!({})).await),
+            INVALID_PARAMS
+        );
         let t = admin(&s).await;
-        assert_eq!(call(&s, Some(&t), "auth.check", json!({})).await["result"]["admin"], true);
+        assert_eq!(
+            call(&s, Some(&t), "auth.check", json!({})).await["result"]["admin"],
+            true
+        );
         call(&s, Some(&t), "auth.logout", json!({})).await;
-        assert_eq!(call(&s, Some(&t), "auth.check", json!({})).await["result"]["admin"], false);
+        assert_eq!(
+            call(&s, Some(&t), "auth.check", json!({})).await["result"]["admin"],
+            false
+        );
     }
 
     #[tokio::test]
@@ -290,7 +330,10 @@ pub(crate) mod tests {
         for _ in 0..5 {
             call(&s, None, "auth.login", json!({"password":"x"})).await;
         }
-        assert_eq!(code(&call(&s, None, "auth.login", json!({"password":"pw"})).await), TOO_MANY_ATTEMPTS);
+        assert_eq!(
+            code(&call(&s, None, "auth.login", json!({"password":"pw"})).await),
+            TOO_MANY_ATTEMPTS
+        );
     }
 
     #[tokio::test]
@@ -307,12 +350,24 @@ pub(crate) mod tests {
             has_thumb: false,
         };
         s.store.save(&v).unwrap();
-        assert_eq!(call(&s, None, "videos.list", json!({})).await["result"][0]["title"], "t");
-        assert_eq!(code(&call(&s, None, "videos.delete", json!({"id":"aaaaaaaaaaaaaaaa"})).await), UNAUTHORIZED);
+        assert_eq!(
+            call(&s, None, "videos.list", json!({})).await["result"][0]["title"],
+            "t"
+        );
+        assert_eq!(
+            code(&call(&s, None, "videos.delete", json!({"id":"aaaaaaaaaaaaaaaa"})).await),
+            UNAUTHORIZED
+        );
         let r = call(&s, Some(&t), "videos.delete", json!({"id":"aaaaaaaaaaaaaaaa"})).await;
         assert_eq!(r["result"]["deleted"], "aaaaaaaaaaaaaaaa");
-        assert_eq!(code(&call(&s, Some(&t), "videos.delete", json!({"id":"aaaaaaaaaaaaaaaa"})).await), NOT_FOUND);
-        assert_eq!(code(&call(&s, Some(&t), "videos.delete", json!({"id":"../.."})).await), NOT_FOUND);
+        assert_eq!(
+            code(&call(&s, Some(&t), "videos.delete", json!({"id":"aaaaaaaaaaaaaaaa"})).await),
+            NOT_FOUND
+        );
+        assert_eq!(
+            code(&call(&s, Some(&t), "videos.delete", json!({"id":"../.."})).await),
+            NOT_FOUND
+        );
     }
 
     #[tokio::test]
@@ -323,12 +378,19 @@ pub(crate) mod tests {
             ("upload.from_url", json!({"url":"ftp://x/y"})),
             ("upload.from_url", json!({"url":"file:///etc/passwd"})),
             ("upload.from_url", json!({})),
-            ("upload.from_gdrive", json!({"url":"https://example.com/file/d/abc/view"})),
+            (
+                "upload.from_gdrive",
+                json!({"url":"https://example.com/file/d/abc/view"}),
+            ),
             ("upload.from_torrent", json!({"url":"hello"})),
             ("upload.from_torrent", json!({"url":"magnet:?dn=nohash"})),
         ];
         for (m, p) in bad {
-            assert_eq!(code(&call(&s, Some(&t), m, p.clone()).await), INVALID_PARAMS, "{m} {p}");
+            assert_eq!(
+                code(&call(&s, Some(&t), m, p.clone()).await),
+                INVALID_PARAMS,
+                "{m} {p}"
+            );
         }
         assert!(s.jobs.list().is_empty());
     }
@@ -338,7 +400,13 @@ pub(crate) mod tests {
         // Reserve far larger than any real disk.
         let (s, _d) = test_state("100000000");
         let t = admin(&s).await;
-        let r = call(&s, Some(&t), "upload.from_url", json!({"url":"http://127.0.0.1:1/x.mp4"})).await;
+        let r = call(
+            &s,
+            Some(&t),
+            "upload.from_url",
+            json!({"url":"http://127.0.0.1:1/x.mp4"}),
+        )
+        .await;
         assert_eq!(code(&r), NO_SPACE);
         assert!(s.jobs.list().is_empty());
     }
@@ -361,7 +429,13 @@ pub(crate) mod tests {
     async fn failed_download_becomes_failed_job() {
         let (s, _d) = test_state("0");
         let t = admin(&s).await;
-        let r = call(&s, Some(&t), "upload.from_url", json!({"url":"http://127.0.0.1:1/x.mp4"})).await;
+        let r = call(
+            &s,
+            Some(&t),
+            "upload.from_url",
+            json!({"url":"http://127.0.0.1:1/x.mp4"}),
+        )
+        .await;
         let id = r["result"]["job_id"].as_str().unwrap().to_string();
         for _ in 0..100 {
             if s.jobs.get(&id).unwrap().state == crate::jobs::JobState::Failed {

@@ -32,7 +32,12 @@ pub fn hash_password(password: &str) -> anyhow::Result<String> {
 
 impl Auth {
     pub fn new(hash: String, ttl: Duration) -> Self {
-        Auth { hash, ttl, sessions: Mutex::default(), fails: Mutex::default() }
+        Auth {
+            hash,
+            ttl,
+            sessions: Mutex::default(),
+            fails: Mutex::default(),
+        }
     }
 
     /// Verify the password and return a new session token.
@@ -41,7 +46,10 @@ impl Auth {
         let now = Instant::now();
         {
             let mut fails = self.fails.lock().unwrap();
-            while fails.front().is_some_and(|t| now.duration_since(*t) > FAIL_WINDOW) {
+            while fails
+                .front()
+                .is_some_and(|t| now.duration_since(*t) > FAIL_WINDOW)
+            {
                 fails.pop_front();
             }
             if fails.len() >= MAX_FAILS {

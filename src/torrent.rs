@@ -31,15 +31,25 @@ pub fn pick_video(dir: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(feature = "torrent")]
-pub async fn download(source: &str, dir: &Path, reserve: u64, progress: impl Fn(u64, u64)) -> Result<PathBuf> {
+pub async fn download(
+    source: &str,
+    dir: &Path,
+    reserve: u64,
+    progress: impl Fn(u64, u64),
+) -> Result<PathBuf> {
     use crate::storage;
     use anyhow::{anyhow, bail, Context};
     use librqbit::{AddTorrent, AddTorrentOptions, Session};
     use std::time::Duration;
 
-    let session = Session::new(dir.to_path_buf()).await.context("could not start torrent session")?;
+    let session = Session::new(dir.to_path_buf())
+        .await
+        .context("could not start torrent session")?;
     let result = async {
-        let opts = AddTorrentOptions { overwrite: true, ..Default::default() };
+        let opts = AddTorrentOptions {
+            overwrite: true,
+            ..Default::default()
+        };
         let handle = session
             .add_torrent(AddTorrent::from_url(source), Some(opts))
             .await
