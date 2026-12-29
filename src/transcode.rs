@@ -1,4 +1,4 @@
-//! ffprobe/ffmpeg planning and execution: turns any upload into HLS.
+﻿//! ffprobe/ffmpeg planning and execution: turns any upload into HLS.
 use crate::config::{Config, TranscodeMode};
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::Value;
@@ -28,7 +28,7 @@ impl Probe {
     pub fn copy_compatible(&self) -> bool {
         self.vcodec == "h264"
             && (self.pix_fmt == "yuv420p" || self.pix_fmt.is_empty())
-            && self.acodec.as_deref().map_or(true, |a| a == "aac" || a == "mp3")
+            && self.acodec.as_deref().is_none_or(|a| a == "aac" || a == "mp3")
     }
 }
 

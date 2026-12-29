@@ -1,4 +1,4 @@
-//! Upload sources: direct links, Google Drive links, and streaming downloads.
+﻿//! Upload sources: direct links, Google Drive links, and streaming downloads.
 use crate::storage;
 use anyhow::{anyhow, bail, Context, Result};
 use futures_util::StreamExt;
@@ -86,7 +86,7 @@ pub fn filename_from(content_disposition: Option<&str>, url: &Url) -> String {
             }
         }
     }
-    let last = url.path_segments().and_then(|s| s.last()).unwrap_or("");
+    let last = url.path_segments().and_then(|mut s| s.next_back()).unwrap_or("");
     sanitize_filename(&percent_decode(last))
 }
 
