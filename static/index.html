@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Bucket</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./">Video Bucket</a>
+    <nav>
+      <button id="admin-toggle" class="ghost hidden">Manage</button>
+      <button id="login-btn" class="ghost">Admin</button>
+      <button id="logout-btn" class="ghost hidden">Sign out</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="admin" class="panel hidden">
+      <div id="space-warning" class="banner hidden" role="alert"></div>
+      <div class="storage">
+        <div class="bar"><div id="space-fill"></div></div>
+        <span id="space-text"></span>
+      </div>
+
+      <form id="upload-form">
+        <div class="tabs" role="tablist">
+          <button type="button" data-kind="url" class="tab active">Direct link</button>
+          <button type="button" data-kind="gdrive" class="tab">Google Drive</button>
+          <button type="button" data-kind="torrent" class="tab">Torrent</button>
+        </div>
+        <input id="upload-url" type="text" required autocomplete="off" placeholder="https://example.com/video.mp4">
+        <input id="upload-title" type="text" autocomplete="off" placeholder="Title (optional)">
+        <button type="submit" class="primary">Upload</button>
+      </form>
+      <p id="upload-msg" class="muted"></p>
+      <ul id="jobs"></ul>
+    </section>
+
+    <section id="grid" class="grid"></section>
+    <p id="empty" class="muted center hidden">Nothing here yet.</p>
+  </main>
+
+  <div id="player-modal" class="modal hidden">
+    <div class="modal-body">
+      <video id="player" controls playsinline></video>
+      <div class="modal-bar">
+        <h2 id="player-title"></h2>
+        <div>
+          <button id="delete-btn" class="danger hidden">Delete</button>
+          <button id="close-btn" class="ghost">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="login-dialog">
+    <form id="login-form" method="dialog">
+      <h2>Admin sign in</h2>
+      <input id="password" type="password" required autocomplete="current-password" placeholder="Password">
+      <p id="login-msg" class="error"></p>
+      <div class="row">
+        <button type="button" id="login-cancel" class="ghost">Cancel</button>
+        <button type="submit" class="primary">Sign in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="hls.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
