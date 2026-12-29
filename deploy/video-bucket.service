@@ -1,0 +1,15 @@
+[Unit]
+Description=Video Bucket streaming server
+After=network.target
+
+[Service]
+EnvironmentFile=%h/video-bucket/.env
+ExecStart=%h/video-bucket/video-bucket
+WorkingDirectory=%h/video-bucket
+Nice=10
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

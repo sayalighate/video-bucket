@@ -1,0 +1,10 @@
+# Add inside the `v1nay.duckdns.org { ... }` block of /etc/caddy/Caddyfile, ABOVE the final `handle { ... }`.
+# Then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+handle /bucket {
+	redir * /bucket/ permanent
+}
+handle_path /bucket/* {
+	reverse_proxy 127.0.0.1:8095 {
+		flush_interval -1
+	}
+}
