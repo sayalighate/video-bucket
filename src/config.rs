@@ -77,6 +77,10 @@ impl Config {
     pub fn videos_dir(&self) -> PathBuf {
         self.data_dir.join("videos")
     }
+    /// Password hash saved by uth.change_password. Overrides VB_ADMIN_HASH when present.
+    pub fn admin_hash_file(&self) -> PathBuf {
+        self.data_dir.join("admin.hash")
+    }
     pub fn tmp_dir(&self) -> PathBuf {
         self.data_dir.join("tmp")
     }

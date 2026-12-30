@@ -33,8 +33,9 @@ fn err(code: i64, message: impl Into<String>) -> RpcError {
 type RpcResult = Result<Value, RpcError>;
 
 const PUBLIC: [&str; 4] = ["auth.login", "auth.check", "videos.list", "videos.get"];
-const PROTECTED: [&str; 11] = [
+const PROTECTED: [&str; 12] = [
     "auth.logout",
+    "auth.change_password",
     "storage.status",
     "upload.from_url",
     "upload.from_gdrive",
@@ -85,6 +86,7 @@ async fn dispatch(state: &AppState, token: Option<&str>, method: &str, p: Value)
     match method {
         "auth.login" => login(state, p).await,
         "auth.check" => Ok(json!({ "admin": authed })),
+        "auth.change_password" => change_password(state, token, p).await,
         "auth.logout" => {
             if let Some(t) = token {
                 state.auth.logout(t);
@@ -250,6 +252,55 @@ fn remove_subtitle(state: &AppState, p: Value) -> RpcResult {
             .join(format!("{}.vtt", a.sub_id)),
     );
     Ok(json!({ "removed": a.sub_id }))
+}
+
+const MIN_PASSWORD: usize = 8;
+const MAX_PASSWORD: usize = 256;
+
+async fn change_password(state: &AppState, token: Option<&str>, p: Value) -> RpcResult {
+    #[derive(Deserialize)]
+    struct A {
+        current: String,
+        new: String,
+    }
+    let a: A = params(&p)?;
+    let len = a.new.chars().count();
+    if !(MIN_PASSWORD..=MAX_PASSWORD).contains(&len) {
+        return Err(err(
+            INVALID_PARAMS,
+            format!("new password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters"),
+        ));
+    }
+    if a.new == a.current {
+        return Err(err(
+            INVALID_PARAMS,
+            "new password must differ from the current one",
+        ));
+    }
+    let s = state.clone();
+    let new_hash = tokio::task::spawn_blocking(move || s.auth.prepare_change(&a.current, &a.new))
+        .await
+        .map_err(|e| err(INTERNAL, e.to_string()))?
+        .map_err(|e| match e {
+            AuthError::Invalid => err(UNAUTHORIZED, "current password is wrong"),
+            AuthError::Locked => err(TOO_MANY_ATTEMPTS, "too many attempts, try again in a minute"),
+        })?;
+    // Save first, so a crash between the two steps never leaves memory and disk disagreeing.
+    write_private(&state.cfg.admin_hash_file(), &new_hash)
+        .map_err(|e| err(INTERNAL, format!("could not save the new password: {e}")))?;
+    state.auth.apply_hash(new_hash, token);
+    Ok(json!({ "changed": true }))
+}
+
+fn write_private(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension("hash.tmp");
+    std::fs::write(&tmp, contents)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(tmp, path)
 }
 
 async fn login(state: &AppState, p: Value) -> RpcResult {
@@ -423,6 +474,91 @@ pub(crate) mod tests {
             call(&s, Some(&t), "auth.check", json!({})).await["result"]["admin"],
             false
         );
+    }
+
+    #[tokio::test]
+    async fn change_password_flow() {
+        let (s, d) = test_state("0");
+        let t = admin(&s).await;
+        let other = admin(&s).await;
+        let change = |cur: &str, new: &str| {
+            call(
+                &s,
+                Some(&t),
+                "auth.change_password",
+                json!({"current":cur,"new":new}),
+            )
+        };
+        assert_eq!(code(&change("pw", "short").await), INVALID_PARAMS);
+        assert_eq!(code(&change("pw", "pw").await), INVALID_PARAMS);
+        assert_eq!(code(&change("wrong", "brand-new-pass").await), UNAUTHORIZED);
+        assert_eq!(
+            code(
+                &call(
+                    &s,
+                    None,
+                    "auth.change_password",
+                    json!({"current":"pw","new":"brand-new-pass"})
+                )
+                .await
+            ),
+            UNAUTHORIZED
+        );
+        assert!(!d.path().join("admin.hash").exists());
+        let ok = change("pw", "brand-new-pass").await;
+        assert_eq!(ok["result"]["changed"], true);
+        assert!(std::fs::read_to_string(d.path().join("admin.hash"))
+            .unwrap()
+            .starts_with("$argon2"));
+        assert_eq!(
+            call(&s, Some(&t), "auth.check", json!({})).await["result"]["admin"],
+            true
+        );
+        assert_eq!(
+            call(&s, Some(&other), "auth.check", json!({})).await["result"]["admin"],
+            false
+        );
+        assert_eq!(
+            code(&call(&s, None, "auth.login", json!({"password":"pw"})).await),
+            UNAUTHORIZED
+        );
+        assert!(
+            call(&s, None, "auth.login", json!({"password":"brand-new-pass"})).await["result"]["token"]
+                .is_string()
+        );
+    }
+
+    #[tokio::test]
+    async fn saved_password_survives_restart() {
+        let (s, d) = test_state("0");
+        let t = admin(&s).await;
+        call(
+            &s,
+            Some(&t),
+            "auth.change_password",
+            json!({"current":"pw","new":"brand-new-pass"}),
+        )
+        .await;
+        let cfg = Config::from_lookup(|k| match k {
+            "VB_ADMIN_HASH" => Some(hash_password("pw").unwrap()),
+            "VB_DATA_DIR" => Some(d.path().to_string_lossy().into_owned()),
+            "VB_RESERVE_GB" => Some("0".into()),
+            _ => None,
+        })
+        .unwrap();
+        let restarted = build_state(cfg).unwrap();
+        assert_eq!(
+            code(&call(&restarted, None, "auth.login", json!({"password":"pw"})).await),
+            UNAUTHORIZED
+        );
+        assert!(call(
+            &restarted,
+            None,
+            "auth.login",
+            json!({"password":"brand-new-pass"})
+        )
+        .await["result"]["token"]
+            .is_string());
     }
 
     #[tokio::test]

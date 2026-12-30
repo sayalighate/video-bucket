@@ -36,7 +36,12 @@ pub fn build_state(cfg: Config) -> Result<AppState> {
         .user_agent(concat!("video-bucket/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         .build()?;
-    let auth = Auth::new(cfg.admin_hash.clone(), Duration::from_secs(cfg.session_ttl_secs));
+    let admin_hash = std::fs::read_to_string(cfg.admin_hash_file())
+        .ok()
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| cfg.admin_hash.clone());
+    let auth = Auth::new(admin_hash, Duration::from_secs(cfg.session_ttl_secs));
     Ok(Arc::new(Inner {
         cfg,
         store,

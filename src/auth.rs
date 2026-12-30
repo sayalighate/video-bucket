@@ -16,7 +16,7 @@ pub enum AuthError {
 }
 
 pub struct Auth {
-    hash: String,
+    hash: Mutex<String>,
     ttl: Duration,
     sessions: Mutex<HashMap<String, Instant>>,
     fails: Mutex<VecDeque<Instant>>,
@@ -33,16 +33,16 @@ pub fn hash_password(password: &str) -> anyhow::Result<String> {
 impl Auth {
     pub fn new(hash: String, ttl: Duration) -> Self {
         Auth {
-            hash,
+            hash: Mutex::new(hash),
             ttl,
             sessions: Mutex::default(),
             fails: Mutex::default(),
         }
     }
 
-    /// Verify the password and return a new session token.
-    /// Five failures within a minute lock logins for the rest of that minute.
-    pub fn login(&self, password: &str) -> Result<String, AuthError> {
+    /// Check a password against the stored hash.
+    /// Five failures within a minute lock all password checks for the rest of that minute.
+    pub fn check_password(&self, password: &str) -> Result<(), AuthError> {
         let now = Instant::now();
         {
             let mut fails = self.fails.lock().unwrap();
@@ -56,7 +56,8 @@ impl Auth {
                 return Err(AuthError::Locked);
             }
         }
-        let ok = PasswordHash::new(&self.hash)
+        let stored = self.hash.lock().unwrap().clone();
+        let ok = PasswordHash::new(&stored)
             .map(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
             .unwrap_or(false);
         if !ok {
@@ -64,6 +65,13 @@ impl Auth {
             return Err(AuthError::Invalid);
         }
         self.fails.lock().unwrap().clear();
+        Ok(())
+    }
+
+    /// Verify the password and return a new session token.
+    pub fn login(&self, password: &str) -> Result<String, AuthError> {
+        self.check_password(password)?;
+        let now = Instant::now();
         let mut raw = [0u8; 32];
         rand::thread_rng().fill_bytes(&mut raw);
         let token = hex::encode(raw);
@@ -73,6 +81,20 @@ impl Auth {
         Ok(token)
     }
 
+    /// Verify the current password and hash the new one. Nothing changes until `apply_hash`.
+    pub fn prepare_change(&self, current: &str, new: &str) -> Result<String, AuthError> {
+        self.check_password(current)?;
+        hash_password(new).map_err(|_| AuthError::Invalid)
+    }
+
+    /// Switch to a new password hash and sign out every session except `keep_token`.
+    pub fn apply_hash(&self, new_hash: String, keep_token: Option<&str>) {
+        *self.hash.lock().unwrap() = new_hash;
+        self.sessions
+            .lock()
+            .unwrap()
+            .retain(|t, _| Some(t.as_str()) == keep_token);
+    }
     pub fn is_valid(&self, token: &str) -> bool {
         let mut s = self.sessions.lock().unwrap();
         match s.get(token) {
@@ -108,6 +130,33 @@ mod tests {
         assert!(!a.is_valid("nope"));
         a.logout(&t);
         assert!(!a.is_valid(&t));
+    }
+
+    #[test]
+    fn change_password_replaces_hash_and_drops_other_sessions() {
+        let a = auth(Duration::from_secs(60));
+        let mine = a.login("hunter2").unwrap();
+        let other = a.login("hunter2").unwrap();
+        assert_eq!(a.prepare_change("wrong", "newpassword1"), Err(AuthError::Invalid));
+        let h = a.prepare_change("hunter2", "newpassword1").unwrap();
+        assert!(a.login("hunter2").is_ok(), "nothing changes before apply");
+        a.apply_hash(h, Some(&mine));
+        assert!(a.is_valid(&mine));
+        assert!(!a.is_valid(&other));
+        assert_eq!(a.login("hunter2"), Err(AuthError::Invalid));
+        assert!(a.login("newpassword1").is_ok());
+    }
+
+    #[test]
+    fn wrong_current_password_counts_towards_lockout() {
+        let a = auth(Duration::from_secs(60));
+        for _ in 0..MAX_FAILS {
+            assert_eq!(a.prepare_change("bad", "newpassword1"), Err(AuthError::Invalid));
+        }
+        assert_eq!(
+            a.prepare_change("hunter2", "newpassword1"),
+            Err(AuthError::Locked)
+        );
     }
 
     #[test]
