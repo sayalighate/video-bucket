@@ -5,6 +5,8 @@ pub mod http;
 pub mod jobs;
 pub mod rpc;
 pub mod sources;
+pub mod status;
+pub mod status_server;
 pub mod storage;
 pub mod store;
 pub mod subtitles;
