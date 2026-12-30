@@ -519,7 +519,7 @@ pub async fn process(
 
     let at = (p.duration * 0.1).min(30.0);
     let thumb = out_dir.join("thumb.jpg");
-    let targs: Vec<String> = [
+    let targs: Vec<String> = vec![
         "-y".to_string(),
         "-nostdin".into(),
         "-v".into(),
