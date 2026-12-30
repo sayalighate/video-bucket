@@ -52,7 +52,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: video-bucket-linux-x86_64
-          path: |
-            target/release/video-bucket
-            target/release/server-status
+          path: target/release/video-bucket
           if-no-files-found: error

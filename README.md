@@ -73,12 +73,3 @@ CI runs the same checks on every push. `scripts/remote-test.ps1` builds and test
 ## Deploy
 
 See `deploy/`: a systemd user unit, a Caddy snippet that mounts the app at `/video-bucket/`, `install-caddy.sh` to apply it safely (backup, validate, reload, roll back on failure), and an example env file.
-
-## Server status page
-
-A second binary, `server-status`, serves a status page for the machine it runs on. It reads `/proc` directly (no extra services), keeps the last hour of samples in memory, lists the sites found in the Caddyfile with an up/down check, and shows Docker containers, top processes and listening ports after an admin sign-in.
-
-- Public: CPU, memory, swap, disk, load, network, one-hour charts, and which sites are up.
-- Signed in: upstream ports, container CPU and memory, processes, listening ports.
-- Configuration: see `deploy/status.env.example` (`SS_ADMIN_HASH` is required).
-- Routing: `deploy/install-shell-route.sh` puts the page at `/` and moves the existing web terminal to `/shell/`.
