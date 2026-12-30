@@ -12,6 +12,7 @@
     <input id="search" type="search" placeholder="Search videos" aria-label="Search videos" autocomplete="off">
     <nav>
       <button id="admin-toggle" class="ghost hidden">Manage</button>
+      <button id="pw-btn" class="ghost hidden">Password</button>
       <button id="login-btn" class="ghost">Admin</button>
       <button id="logout-btn" class="ghost hidden">Sign out</button>
     </nav>
@@ -116,6 +117,21 @@
       <div class="row">
         <button type="button" id="login-cancel" class="ghost">Cancel</button>
         <button type="submit" class="primary">Sign in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pw-dialog">
+    <form id="pw-form" method="dialog">
+      <h2>Change password</h2>
+      <input id="pw-current" type="password" required autocomplete="current-password" placeholder="Current password">
+      <input id="pw-new" type="password" required minlength="8" autocomplete="new-password" placeholder="New password (at least 8 characters)">
+      <input id="pw-repeat" type="password" required minlength="8" autocomplete="new-password" placeholder="Repeat new password">
+      <p id="pw-msg" class="error"></p>
+      <p class="muted small">Other signed-in devices will be signed out.</p>
+      <div class="row">
+        <button type="button" id="pw-cancel" class="ghost">Cancel</button>
+        <button type="submit" class="primary">Change password</button>
       </div>
     </form>
   </dialog>

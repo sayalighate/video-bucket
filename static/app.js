@@ -454,6 +454,7 @@ function setAdmin(on) {
   $("login-btn").classList.toggle("hidden", on);
   $("logout-btn").classList.toggle("hidden", !on);
   $("admin-toggle").classList.toggle("hidden", !on);
+  $("pw-btn").classList.toggle("hidden", !on);
   $("admin").classList.toggle("hidden", !on);
   if (on) { refreshStorage(); refreshJobs(); }
   else stopPolling();
@@ -488,6 +489,24 @@ $("logout-btn").onclick = async () => {
   setAdmin(false);
 };
 $("admin-toggle").onclick = () => $("admin").classList.toggle("hidden");
+
+$("pw-btn").onclick = () => { $("pw-form").reset(); $("pw-msg").textContent = ""; $("pw-dialog").showModal(); $("pw-current").focus(); };
+$("pw-cancel").onclick = () => $("pw-dialog").close();
+$("pw-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $("pw-msg");
+  const next = $("pw-new").value;
+  if (next !== $("pw-repeat").value) { msg.textContent = "The new passwords do not match."; return; }
+  const btn = e.submitter;
+  btn.disabled = true;
+  try {
+    await rpc("auth.change_password", { current: $("pw-current").value, new: next });
+    $("pw-form").reset();
+    $("pw-dialog").close();
+    $("upload-msg").textContent = "Password changed.";
+  } catch (err) { msg.textContent = err.message; }
+  btn.disabled = false;
+};
 
 async function refreshStorage() {
   try {

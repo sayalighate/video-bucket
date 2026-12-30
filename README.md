@@ -17,6 +17,8 @@ cargo build --release
 VB_ADMIN_HASH='...' ./target/release/video-bucket
 ```
 
+The admin password can be changed from the admin panel. The new hash is saved to `VB_DATA_DIR/admin.hash` and overrides `VB_ADMIN_HASH`; delete that file to go back to the value in the environment.
+
 Needs `ffmpeg` and `ffprobe` on the path (or set `VB_FFMPEG` and `VB_FFPROBE`).
 
 | Variable | Default | Meaning |
@@ -39,6 +41,7 @@ Needs `ffmpeg` and `ffprobe` on the path (or set `VB_FFMPEG` and `VB_FFPROBE`).
 | `auth.login` | public | `password` |
 | `auth.check`, `videos.list`, `videos.get` | public | `id` for `videos.get` |
 | `auth.logout`, `storage.status`, `jobs.list` | admin | |
+| `auth.change_password` | admin | `current`, `new` (8 to 256 characters). Signs out other sessions. |
 | `jobs.get`, `videos.delete` | admin | `id` |
 | `jobs.clear_finished` | admin | |
 | `videos.add_subtitle` | admin | `id`, `label?`, `lang?`, and either `url` or `content` (SRT or VTT text, max 1 MB) |
