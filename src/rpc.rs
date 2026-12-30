@@ -1,7 +1,8 @@
 //! JSON-RPC 2.0 API. Browsing is public; everything that changes data needs an admin token.
 use crate::app::{spawn_upload, AppState, Source};
 use crate::auth::AuthError;
-use crate::{sources, storage};
+use crate::store::Subtitle;
+use crate::{sources, storage, subtitles};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -32,7 +33,7 @@ fn err(code: i64, message: impl Into<String>) -> RpcError {
 type RpcResult = Result<Value, RpcError>;
 
 const PUBLIC: [&str; 4] = ["auth.login", "auth.check", "videos.list", "videos.get"];
-const PROTECTED: [&str; 8] = [
+const PROTECTED: [&str; 11] = [
     "auth.logout",
     "storage.status",
     "upload.from_url",
@@ -41,6 +42,9 @@ const PROTECTED: [&str; 8] = [
     "jobs.list",
     "jobs.get",
     "videos.delete",
+    "videos.add_subtitle",
+    "videos.remove_subtitle",
+    "jobs.clear_finished",
 ];
 
 fn params<T: DeserializeOwned>(v: &Value) -> Result<T, RpcError> {
@@ -127,6 +131,9 @@ async fn dispatch(state: &AppState, token: Option<&str>, method: &str, p: Value)
             }
             start(state, Source::Torrent(link.to_string()), a.title)
         }
+        "videos.add_subtitle" => add_subtitle(state, p).await,
+        "videos.remove_subtitle" => remove_subtitle(state, p),
+        "jobs.clear_finished" => Ok(json!({ "cleared": state.jobs.clear_finished() })),
         "jobs.list" => Ok(json!(state.jobs.list())),
         "jobs.get" => {
             let a: IdParam = params(&p)?;
@@ -149,6 +156,100 @@ struct IdParam {
 struct UploadParams {
     url: String,
     title: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AddSubtitle {
+    id: String,
+    label: Option<String>,
+    lang: Option<String>,
+    url: Option<String>,
+    content: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RemoveSubtitle {
+    id: String,
+    sub_id: String,
+}
+
+async fn add_subtitle(state: &AppState, p: Value) -> RpcResult {
+    let a: AddSubtitle = params(&p)?;
+    let video = state
+        .store
+        .get(&a.id)
+        .ok_or_else(|| err(NOT_FOUND, "video not found"))?;
+    if video.subtitles.len() >= subtitles::MAX_PER_VIDEO {
+        return Err(err(INVALID_PARAMS, "too many subtitle tracks on this video"));
+    }
+    let text = match (
+        a.url.as_deref().map(str::trim).filter(|u| !u.is_empty()),
+        a.content,
+    ) {
+        (Some(_), Some(_)) | (None, None) => {
+            return Err(err(INVALID_PARAMS, "give either a url or the file content"));
+        }
+        (None, Some(c)) => {
+            if c.len() > subtitles::MAX_BYTES {
+                return Err(err(INVALID_PARAMS, "subtitle file is too large (limit 1 MB)"));
+            }
+            c
+        }
+        (Some(u), None) => {
+            let url = sources::parse_http_url(u).map_err(|e| err(INVALID_PARAMS, e.to_string()))?;
+            subtitles::fetch_text(&state.http, &url)
+                .await
+                .map_err(|e| err(INVALID_PARAMS, format!("{e:#}")))?
+        }
+    };
+    let vtt = subtitles::to_vtt(&text).map_err(|e| err(INVALID_PARAMS, e.to_string()))?;
+    let sub_id = subtitles::new_sub_id();
+    let lang = a.lang.as_deref().map(subtitles::clean_label).unwrap_or_default();
+    let label = subtitles::track_label(a.label.as_deref(), Some(&lang), video.subtitles.len());
+    let dir = state.store.video_dir(&a.id).join("subs");
+    std::fs::create_dir_all(&dir).map_err(|e| err(INTERNAL, e.to_string()))?;
+    std::fs::write(dir.join(format!("{sub_id}.vtt")), vtt).map_err(|e| err(INTERNAL, e.to_string()))?;
+    let sub = Subtitle {
+        id: sub_id.clone(),
+        label,
+        lang,
+    };
+    let added = sub.clone();
+    match state.store.update(&a.id, move |v| v.subtitles.push(added)) {
+        Ok(Some(())) => Ok(json!(sub)),
+        Ok(None) => {
+            let _ = std::fs::remove_file(dir.join(format!("{sub_id}.vtt")));
+            Err(err(NOT_FOUND, "video not found"))
+        }
+        Err(e) => Err(err(INTERNAL, e.to_string())),
+    }
+}
+
+fn remove_subtitle(state: &AppState, p: Value) -> RpcResult {
+    let a: RemoveSubtitle = params(&p)?;
+    if !subtitles::is_valid_sub_id(&a.sub_id) {
+        return Err(err(NOT_FOUND, "subtitle not found"));
+    }
+    let sub_id = a.sub_id.clone();
+    let removed = state
+        .store
+        .update(&a.id, move |v| {
+            let before = v.subtitles.len();
+            v.subtitles.retain(|s| s.id != sub_id);
+            before != v.subtitles.len()
+        })
+        .map_err(|e| err(INTERNAL, e.to_string()))?;
+    if removed != Some(true) {
+        return Err(err(NOT_FOUND, "subtitle not found"));
+    }
+    let _ = std::fs::remove_file(
+        state
+            .store
+            .video_dir(&a.id)
+            .join("subs")
+            .join(format!("{}.vtt", a.sub_id)),
+    );
+    Ok(json!({ "removed": a.sub_id }))
 }
 
 async fn login(state: &AppState, p: Value) -> RpcResult {
@@ -348,6 +449,8 @@ pub(crate) mod tests {
             created_at: 1,
             renditions: vec![],
             has_thumb: false,
+            audio_tracks: vec![],
+            subtitles: vec![],
         };
         s.store.save(&v).unwrap();
         assert_eq!(
@@ -368,6 +471,123 @@ pub(crate) mod tests {
             code(&call(&s, Some(&t), "videos.delete", json!({"id":"../.."})).await),
             NOT_FOUND
         );
+    }
+
+    fn put_video(s: &AppState) {
+        let v = crate::store::Video {
+            id: "aaaaaaaaaaaaaaaa".into(),
+            title: "t".into(),
+            duration_secs: 1.0,
+            size_bytes: 10,
+            created_at: 1,
+            renditions: vec![],
+            has_thumb: false,
+            audio_tracks: vec![],
+            subtitles: vec![],
+        };
+        s.store.save(&v).unwrap();
+    }
+
+    #[tokio::test]
+    async fn add_and_remove_subtitle() {
+        let (s, _d) = test_state("0");
+        let t = admin(&s).await;
+        put_video(&s);
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+        let r = call(
+            &s,
+            Some(&t),
+            "videos.add_subtitle",
+            json!({"id":"aaaaaaaaaaaaaaaa","label":"English","lang":"en","content":srt}),
+        )
+        .await;
+        let sub_id = r["result"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("add failed: {r}"))
+            .to_string();
+        assert_eq!(r["result"]["label"], "English");
+        let file = s
+            .store
+            .video_dir("aaaaaaaaaaaaaaaa")
+            .join("subs")
+            .join(format!("{sub_id}.vtt"));
+        assert!(std::fs::read_to_string(&file).unwrap().starts_with("WEBVTT"));
+        let got = call(&s, None, "videos.get", json!({"id":"aaaaaaaaaaaaaaaa"})).await;
+        assert_eq!(got["result"]["subtitles"][0]["id"], sub_id.as_str());
+        let gone = call(
+            &s,
+            Some(&t),
+            "videos.remove_subtitle",
+            json!({"id":"aaaaaaaaaaaaaaaa","sub_id":sub_id}),
+        )
+        .await;
+        assert_eq!(gone["result"]["removed"], sub_id.as_str());
+        assert!(!file.exists());
+        assert_eq!(
+            code(
+                &call(
+                    &s,
+                    Some(&t),
+                    "videos.remove_subtitle",
+                    json!({"id":"aaaaaaaaaaaaaaaa","sub_id":sub_id})
+                )
+                .await
+            ),
+            NOT_FOUND
+        );
+        assert_eq!(
+            code(
+                &call(
+                    &s,
+                    Some(&t),
+                    "videos.remove_subtitle",
+                    json!({"id":"aaaaaaaaaaaaaaaa","sub_id":"../x"})
+                )
+                .await
+            ),
+            NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn subtitle_validation() {
+        let (s, _d) = test_state("0");
+        let t = admin(&s).await;
+        put_video(&s);
+        let add = |p: Value| call(&s, Some(&t), "videos.add_subtitle", p);
+        assert_eq!(
+            code(&add(json!({"id":"bbbbbbbbbbbbbbbb","content":"x"})).await),
+            NOT_FOUND
+        );
+        assert_eq!(code(&add(json!({"id":"aaaaaaaaaaaaaaaa"})).await), INVALID_PARAMS);
+        assert_eq!(
+            code(&add(json!({"id":"aaaaaaaaaaaaaaaa","content":"x","url":"http://a/b.srt"})).await),
+            INVALID_PARAMS
+        );
+        assert_eq!(
+            code(&add(json!({"id":"aaaaaaaaaaaaaaaa","content":"not subtitles"})).await),
+            INVALID_PARAMS
+        );
+        assert_eq!(
+            code(&add(json!({"id":"aaaaaaaaaaaaaaaa","url":"ftp://a/b.srt"})).await),
+            INVALID_PARAMS
+        );
+        let huge = "x".repeat(subtitles::MAX_BYTES + 1);
+        assert_eq!(
+            code(&add(json!({"id":"aaaaaaaaaaaaaaaa","content":huge})).await),
+            INVALID_PARAMS
+        );
+    }
+
+    #[tokio::test]
+    async fn clear_finished_jobs() {
+        let (s, _d) = test_state("0");
+        let t = admin(&s).await;
+        let id = s.jobs.create("url", "x");
+        s.jobs.fail(&id, "boom".into());
+        let r = call(&s, Some(&t), "jobs.clear_finished", json!({})).await;
+        assert_eq!(r["result"]["cleared"], 1);
+        assert!(s.jobs.list().is_empty());
     }
 
     #[tokio::test]

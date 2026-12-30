@@ -7,5 +7,6 @@ pub mod rpc;
 pub mod sources;
 pub mod storage;
 pub mod store;
+pub mod subtitles;
 pub mod torrent;
 pub mod transcode;

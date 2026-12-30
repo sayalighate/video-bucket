@@ -81,6 +81,14 @@ impl Jobs {
         });
     }
 
+    /// Forget finished and failed jobs. Returns how many were removed.
+    pub fn clear_finished(&self) -> usize {
+        let mut m = self.inner.lock().unwrap();
+        let before = m.len();
+        m.retain(|_, j| !matches!(j.state, JobState::Done | JobState::Failed));
+        before - m.len()
+    }
+
     pub fn get(&self, id: &str) -> Option<Job> {
         self.inner.lock().unwrap().get(id).cloned()
     }
@@ -131,6 +139,19 @@ mod tests {
             (JobState::Failed, Some("boom"))
         );
         assert!(j.get("missing").is_none());
+    }
+
+    #[test]
+    fn clear_finished_keeps_running_jobs() {
+        let j = Jobs::default();
+        let a = j.create("url", "a");
+        let b = j.create("url", "b");
+        let c = j.create("url", "c");
+        j.finish(&a, "v".into());
+        j.fail(&b, "x".into());
+        j.set_state(&c, JobState::Downloading);
+        assert_eq!(j.clear_finished(), 2);
+        assert_eq!(j.list().len(), 1);
     }
 
     #[test]

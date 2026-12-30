@@ -151,6 +151,8 @@ async fn run(state: &AppState, job_id: &str, src: Source, title: Option<String>)
         created_at: store::now_secs(),
         renditions: processed.renditions,
         has_thumb: processed.has_thumb,
+        audio_tracks: processed.audio_tracks,
+        subtitles: processed.subtitles,
     };
     state.store.save(&video).context("could not save video")?;
     Ok(id)

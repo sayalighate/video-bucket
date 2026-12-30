@@ -3,7 +3,22 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Subtitle {
+    /// File name stem inside `subs/`, for example `s0` or `u1a2b3c`.
+    pub id: String,
+    pub label: String,
+    pub lang: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AudioTrack {
+    pub label: String,
+    pub lang: String,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Video {
@@ -12,14 +27,21 @@ pub struct Video {
     pub duration_secs: f64,
     pub size_bytes: u64,
     pub created_at: u64,
-    /// Rendition names, for example `["480p", "720p"]` or `["source"]`.
+    /// Video rendition names, for example `["480p", "720p"]` or `["source"]`.
     pub renditions: Vec<String>,
     pub has_thumb: bool,
+    /// Only filled when the file has several audio tracks.
+    #[serde(default)]
+    pub audio_tracks: Vec<AudioTrack>,
+    #[serde(default)]
+    pub subtitles: Vec<Subtitle>,
 }
 
 #[derive(Clone)]
 pub struct Store {
     root: PathBuf,
+    /// Serializes read-modify-write cycles on meta.json.
+    lock: Arc<Mutex<()>>,
 }
 
 pub fn is_valid_id(id: &str) -> bool {
@@ -46,7 +68,10 @@ pub fn new_id() -> String {
 impl Store {
     pub fn new(root: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&root)?;
-        Ok(Store { root })
+        Ok(Store {
+            root,
+            lock: Arc::default(),
+        })
     }
 
     pub fn root(&self) -> &PathBuf {
@@ -74,6 +99,17 @@ impl Store {
         }
         let bytes = fs::read(self.video_dir(id).join("meta.json")).ok()?;
         serde_json::from_slice(&bytes).ok()
+    }
+
+    /// Change a video's metadata atomically. Returns None when the video does not exist.
+    pub fn update<R>(&self, id: &str, f: impl FnOnce(&mut Video) -> R) -> io::Result<Option<R>> {
+        let _guard = self.lock.lock().unwrap();
+        let Some(mut v) = self.get(id) else {
+            return Ok(None);
+        };
+        let out = f(&mut v);
+        self.save(&v)?;
+        Ok(Some(out))
     }
 
     /// Newest first.
@@ -123,6 +159,8 @@ mod tests {
             created_at: created,
             renditions: vec!["720p".into()],
             has_thumb: true,
+            audio_tracks: vec![],
+            subtitles: vec![],
         }
     }
 
@@ -146,6 +184,38 @@ mod tests {
         assert!(s.delete("aaaaaaaaaaaaaaaa").unwrap());
         assert!(!s.delete("aaaaaaaaaaaaaaaa").unwrap());
         assert_eq!(s.list().len(), 1);
+    }
+
+    #[test]
+    fn update_changes_meta_and_reports_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let s = Store::new(tmp.path().join("videos")).unwrap();
+        s.save(&video("aaaaaaaaaaaaaaaa", 1)).unwrap();
+        let n = s
+            .update("aaaaaaaaaaaaaaaa", |v| {
+                v.title = "New".into();
+                v.subtitles.push(Subtitle {
+                    id: "s0".into(),
+                    label: "English".into(),
+                    lang: "en".into(),
+                });
+                v.subtitles.len()
+            })
+            .unwrap();
+        assert_eq!(n, Some(1));
+        assert_eq!(s.get("aaaaaaaaaaaaaaaa").unwrap().title, "New");
+        assert_eq!(s.update("bbbbbbbbbbbbbbbb", |_| ()).unwrap(), None);
+    }
+
+    #[test]
+    fn old_meta_without_new_fields_still_loads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let s = Store::new(tmp.path().join("videos")).unwrap();
+        let dir = s.video_dir("aaaaaaaaaaaaaaaa");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("meta.json"), r#"{"id":"aaaaaaaaaaaaaaaa","title":"t","duration_secs":1.0,"size_bytes":1,"created_at":1,"renditions":[],"has_thumb":false}"#).unwrap();
+        let v = s.get("aaaaaaaaaaaaaaaa").unwrap();
+        assert!(v.subtitles.is_empty() && v.audio_tracks.is_empty());
     }
 
     #[test]

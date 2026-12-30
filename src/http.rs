@@ -8,6 +8,9 @@ use axum::routing::{get, post};
 use axum::{extract::DefaultBodyLimit, Json, Router};
 use tower_http::services::ServeDir;
 
+/// Large enough for a 1 MB subtitle file sent inside a JSON request.
+const RPC_BODY_LIMIT: usize = 2 * 1024 * 1024;
+
 const INDEX: &str = include_str!("../static/index.html");
 const APP_JS: &str = include_str!("../static/app.js");
 const STYLE: &str = include_str!("../static/style.css");
@@ -52,7 +55,10 @@ pub fn router(state: AppState) -> Router {
             get(|| async { asset("text/javascript; charset=utf-8", HLS_JS) }),
         )
         .route("/healthz", get(|| async { StatusCode::OK }))
-        .route("/rpc", post(rpc_endpoint).layer(DefaultBodyLimit::max(64 * 1024)))
+        .route(
+            "/rpc",
+            post(rpc_endpoint).layer(DefaultBodyLimit::max(RPC_BODY_LIMIT)),
+        )
         .nest_service("/media", media)
         .with_state(state)
 }
@@ -141,7 +147,7 @@ mod tests {
     async fn oversized_rpc_body_rejected() {
         let (s, _d) = test_state("0");
         let app = router(s);
-        let big = "x".repeat(100 * 1024);
+        let big = "x".repeat(3 * 1024 * 1024);
         let r = app
             .oneshot(Request::post("/rpc").body(Body::from(big)).unwrap())
             .await
