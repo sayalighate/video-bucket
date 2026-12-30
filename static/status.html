@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server status</title>
+  <link rel="stylesheet" href="status.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Server status</h1>
+      <span id="host" class="muted"></span>
+    </div>
+    <nav>
+      <a class="btn" href="shell/">Open shell</a>
+      <button id="login-btn" class="ghost">Sign in</button>
+      <button id="logout-btn" class="ghost hidden">Sign out</button>
+    </nav>
+  </header>
+
+  <main>
+    <p id="stale" class="banner hidden" role="alert">Cannot reach the server. Retrying…</p>
+
+    <section id="cards" class="cards" aria-label="Resource usage"></section>
+
+    <section>
+      <h2>Sites</h2>
+      <div id="sites" class="sites"></div>
+    </section>
+
+    <section id="details" class="hidden">
+      <h2>Containers</h2>
+      <div class="table-wrap"><table id="containers"></table></div>
+      <h2>Top processes by memory</h2>
+      <div class="table-wrap"><table id="processes"></table></div>
+      <h2>Listening ports</h2>
+      <div class="table-wrap"><table id="ports"></table></div>
+    </section>
+
+    <p id="hint" class="muted small">Sign in to see upstream ports, containers, processes and listening ports.</p>
+  </main>
+
+  <dialog id="login-dialog">
+    <form id="login-form" method="dialog">
+      <h2>Sign in</h2>
+      <input id="password" type="password" required autocomplete="current-password" placeholder="Admin password">
+      <p id="login-msg" class="error"></p>
+      <div class="row">
+        <button type="button" id="login-cancel" class="ghost">Cancel</button>
+        <button type="submit" class="primary">Sign in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="status.js"></script>
+</body>
+</html>
