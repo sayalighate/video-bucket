@@ -9,6 +9,7 @@
 <body>
   <header>
     <a class="brand" href="./">Video Bucket</a>
+    <input id="search" type="search" placeholder="Search videos" aria-label="Search videos" autocomplete="off">
     <nav>
       <button id="admin-toggle" class="ghost hidden">Manage</button>
       <button id="login-btn" class="ghost">Admin</button>
@@ -35,23 +36,75 @@
         <button type="submit" class="primary">Upload</button>
       </form>
       <p id="upload-msg" class="muted"></p>
+
+      <div class="jobs-head">
+        <h3>Uploads</h3>
+        <button id="clear-jobs" class="ghost small hidden">Clear finished</button>
+      </div>
       <ul id="jobs"></ul>
+      <p id="jobs-empty" class="muted small">No uploads yet.</p>
     </section>
+
+    <section id="continue" class="hidden">
+      <h2>Continue watching</h2>
+      <div id="continue-row" class="row-scroll"></div>
+    </section>
+
+    <div class="toolbar">
+      <div class="chips">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="list">My List</button>
+      </div>
+      <div class="tools">
+        <select id="sort" aria-label="Sort videos">
+          <option value="new">Newest</option>
+          <option value="old">Oldest</option>
+          <option value="title">Title A–Z</option>
+          <option value="long">Longest</option>
+        </select>
+        <div class="seg" role="group" aria-label="View">
+          <button id="view-grid" class="active" title="Grid view" aria-label="Grid view">Grid</button>
+          <button id="view-list" title="List view" aria-label="List view">List</button>
+        </div>
+      </div>
+    </div>
 
     <section id="grid" class="grid"></section>
     <p id="empty" class="muted center hidden">Nothing here yet.</p>
   </main>
 
-  <div id="player-modal" class="modal hidden">
+  <div id="player-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Video player">
     <div class="modal-body">
-      <video id="player" controls playsinline></video>
+      <div id="stage" class="stage">
+        <video id="player" controls playsinline></video>
+        <div id="resume-note" class="note hidden">
+          <span id="resume-text"></span>
+          <button id="start-over" class="link">Start over</button>
+        </div>
+      </div>
+
       <div class="modal-bar">
         <h2 id="player-title"></h2>
-        <div>
+        <div class="actions">
+          <button id="list-btn" class="ghost">Add to My List</button>
+          <button id="sub-btn" class="ghost hidden">Subtitles…</button>
           <button id="delete-btn" class="danger hidden">Delete</button>
           <button id="close-btn" class="ghost">Close</button>
         </div>
       </div>
+
+      <div class="controls">
+        <label>Speed
+          <select id="speed"></select>
+        </label>
+        <label id="audio-wrap" class="hidden">Audio
+          <select id="audio"></select>
+        </label>
+        <label id="subs-wrap" class="hidden">Subtitles
+          <select id="subs"></select>
+        </label>
+      </div>
+      <p class="hint">Space play/pause · F fullscreen · M mute · J / L back or forward 10 s · &lt; &gt; speed · C subtitles</p>
     </div>
   </div>
 
@@ -63,6 +116,23 @@
       <div class="row">
         <button type="button" id="login-cancel" class="ghost">Cancel</button>
         <button type="submit" class="primary">Sign in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sub-dialog">
+    <form id="sub-form" method="dialog">
+      <h2>Subtitles</h2>
+      <ul id="sub-list"></ul>
+      <h3>Add a track</h3>
+      <input id="sub-label" type="text" autocomplete="off" placeholder="Label, for example English">
+      <input id="sub-lang" type="text" autocomplete="off" placeholder="Language code (optional), for example en">
+      <label class="file">.srt or .vtt file <input id="sub-file" type="file" accept=".srt,.vtt,text/vtt,application/x-subrip"></label>
+      <input id="sub-url" type="text" autocomplete="off" placeholder="…or a link to an .srt / .vtt file">
+      <p id="sub-msg" class="error"></p>
+      <div class="row">
+        <button type="button" id="sub-close" class="ghost">Close</button>
+        <button type="submit" class="primary">Add</button>
       </div>
     </form>
   </dialog>
