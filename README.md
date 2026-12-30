@@ -3,6 +3,8 @@
 A personal, Netflix-style video server written in Rust. Anyone can browse and play. Only the admin can upload or delete.
 
 - **Streaming:** every upload becomes HLS (6 s segments). The browser player (hls.js) switches quality on its own.
+- **Player:** resumes where you left off (remembered in the browser for 24 hours), playback speed 0.5x to 2x, audio track switching for files with several audio tracks, subtitles (embedded text tracks are extracted automatically, admins can add `.srt` or `.vtt`), and keyboard shortcuts.
+- **Library:** search, sort, grid or list view, a personal "My List", and a "Continue watching" row.
 - **Uploads over JSON-RPC:** direct links, Google Drive links, and torrents (magnet or `.torrent` URL).
 - **Disk guard:** uploads are refused when they would not fit, downloads stop if the disk fills, and the admin panel shows a warning when space runs low.
 - **One binary:** the web UI is embedded. Metadata is plain JSON files, so there is no database.
@@ -38,6 +40,9 @@ Needs `ffmpeg` and `ffprobe` on the path (or set `VB_FFMPEG` and `VB_FFPROBE`).
 | `auth.check`, `videos.list`, `videos.get` | public | `id` for `videos.get` |
 | `auth.logout`, `storage.status`, `jobs.list` | admin | |
 | `jobs.get`, `videos.delete` | admin | `id` |
+| `jobs.clear_finished` | admin | |
+| `videos.add_subtitle` | admin | `id`, `label?`, `lang?`, and either `url` or `content` (SRT or VTT text, max 1 MB) |
+| `videos.remove_subtitle` | admin | `id`, `sub_id` |
 | `upload.from_url` | admin | `url`, `title?` |
 | `upload.from_gdrive` | admin | `url` (file shared as "anyone with the link"), `title?` |
 | `upload.from_torrent` | admin | `url` (magnet or `.torrent` link), `title?` |
